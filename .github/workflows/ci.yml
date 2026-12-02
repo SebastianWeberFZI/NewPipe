@@ -31,7 +31,9 @@ on:
 
 jobs:
   build-and-test-jvm:
-    runs-on: ubuntu-latest
+    # Fork: pushes and manual runs build on the own self-hosted runner, pull requests stay on GitHub's runners
+    # so that foreign code never runs on the own server.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'self-hosted' }}
 
     permissions:
       contents: read

@@ -1,0 +1,200 @@
+# Fork release: signed APK as a GitHub release and an F-Droid update repository on GitHub Pages,
+# like the other apps of this account (encrypted-calendar-app, encrypted-shopping-app).
+# Own file, so that "Sync fork" with NewPipe never conflicts with it.
+#
+# Trigger: manually (Actions -> Fork release -> Run workflow) or a tag "fork-v*".
+# Runs on the own self-hosted runner; only people with write access can trigger it.
+#
+# The app gets its own application ID (default org.schabi.newpipe.fork) and therefore installs next
+# to the official NewPipe. Version code: NEWPIPE_VERSION_CODE * 10000 + run number, so every build
+# is newer than the one before and a new upstream version is always newer than all builds of the old one.
+#
+# Keys as for the other apps (set by werkstatt/github/repos-anlegen.ps1 -Nur NewPipe):
+#  KEYSTORE_P12_BASE64 / KEYSTORE_PASSWORD, variable KEYSTORE_ALIAS (release)
+#      the account's app signing key, signs the APK
+#  FDROID_KEYSTORE_P12_BASE64 / FDROID_KEYSTORE_PASSWORD, variable FDROID_KEYSTORE_ALIAS (fdroid)
+#      this repository's own F-Droid index key, so that F-Droid does not take the update repositories
+#      of different apps for mirrors of each other (falls back to the app key if missing)
+# Optional repository variable:
+#  PACKAGE_SUFFIX       - application ID suffix (default: .fork)
+
+name: Fork release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['fork-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-release
+
+env:
+  PACKAGE_SUFFIX: ${{ vars.PACKAGE_SUFFIX || '.fork' }}
+  APP_TITLE: NewPipe (Fork)
+
+jobs:
+  android:
+    name: Android build (signed APK)
+    runs-on: self-hosted
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: gradle/actions/wrapper-validation@v6
+
+      - name: set up JDK
+        uses: actions/setup-java@v5
+        with:
+          java-version: 21
+          distribution: "temurin"
+          cache: 'gradle'
+
+      - name: Version
+        id: ver
+        run: |
+          CFG=buildSrc/src/main/kotlin/ProjectConfig.kt
+          BASE=$(sed -n 's/^const val NEWPIPE_VERSION_CODE = \([0-9][0-9]*\).*/\1/p' "$CFG")
+          NAME=$(sed -n 's/^const val NEWPIPE_VERSION_NAME = "\([^"]*\)".*/\1/p' "$CFG")
+          [ -n "$BASE" ] && [ -n "$NAME" ] || { echo "Version not found in $CFG" >&2; exit 1; }
+          CODE=$(( BASE * 10000 + GITHUB_RUN_NUMBER % 10000 ))
+          if [ "$GITHUB_REF_TYPE" = tag ]; then TAG="$GITHUB_REF_NAME"; else TAG="fork-v$NAME-$GITHUB_RUN_NUMBER"; fi
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "suffix=-fork.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Version $NAME-fork.$GITHUB_RUN_NUMBER, code $CODE, tag $TAG, ID suffix $PACKAGE_SUFFIX" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build release APK (unsigned)
+        run: |
+          ./gradlew assembleRelease --stacktrace \
+            -DpackageSuffix="$PACKAGE_SUFFIX" \
+            -DversionCodeOverride=${{ steps.ver.outputs.code }} \
+            -DversionNameSuffix=${{ steps.ver.outputs.suffix }}
+
+      - name: Sign APK
+        env:
+          KEYSTORE_P12_BASE64: ${{ secrets.KEYSTORE_P12_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.KEYSTORE_ALIAS || 'release' }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          [ -n "$KEYSTORE_P12_BASE64" ] || { echo "Secret KEYSTORE_P12_BASE64 missing" >&2; exit 1; }
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)"
+          IN=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "$KEYSTORE_P12_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.p12"
+          "$BT/zipalign" -p -f 4 "$IN" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/keystore.p12" --ks-type PKCS12 \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --out "NewPipe-$TAG.apk" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --print-certs "NewPipe-$TAG.apk" | head -3
+
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.ver.outputs.tag }}
+          files: NewPipe-*.apk
+
+      - name: APK as artifact for the F-Droid job
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: NewPipe-*.apk
+
+      - name: Remove keystore from the runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/keystore.p12" "$RUNNER_TEMP/aligned.apk"
+
+  fdroid:
+    name: Publish F-Droid update repository
+    needs: android
+    runs-on: self-hosted
+    env:
+      FD_KS_B64: ${{ secrets.FDROID_KEYSTORE_P12_BASE64 || secrets.KEYSTORE_P12_BASE64 }}
+      FD_KS_PW: ${{ secrets.FDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+      FD_ALIAS: ${{ secrets.FDROID_KEYSTORE_P12_BASE64 && (vars.FDROID_KEYSTORE_ALIAS || 'fdroid') || (vars.KEYSTORE_ALIAS || 'release') }}
+    steps:
+      - name: Load APK
+        uses: actions/download-artifact@v4
+        with:
+          name: apk
+
+      - name: set up JDK
+        uses: actions/setup-java@v5
+        with:
+          java-version: 21
+          distribution: "temurin"
+
+      - name: Install fdroidserver
+        # pip instead of apt: the Ubuntu package brings an androguard too old for current AGP APKs.
+        run: |
+          python3 -c 'import ensurepip' 2>/dev/null || { apt-get update -qq && apt-get install -y -qq python3-venv > /dev/null; }
+          python3 -m venv "$RUNNER_TEMP/fdroid" && "$RUNNER_TEMP/fdroid/bin/pip" install -q fdroidserver
+          echo "$RUNNER_TEMP/fdroid/bin" >> "$GITHUB_PATH"
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)" >> "$GITHUB_PATH"
+
+      - name: Create F-Droid repository
+        run: |
+          OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr 'A-Z' 'a-z')
+          REPO="${GITHUB_REPOSITORY#*/}"
+          rm -rf fdroid && mkdir -p fdroid/repo
+          cp NewPipe-*.apk fdroid/repo/
+          echo "$FD_KS_B64" | base64 -d > fdroid/keystore.p12
+          cat > fdroid/config.yml <<CFG
+          repo_url: https://$OWNER.github.io/$REPO/repo
+          repo_name: $APP_TITLE – Update-Repo
+          repo_description: Update-Repository des NewPipe-Forks von $GITHUB_REPOSITORY_OWNER.
+          repo_keyalias: $FD_ALIAS
+          keystore: keystore.p12
+          keystorepass: $FD_KS_PW
+          keypass: $FD_KS_PW
+          archive_older: 0
+          CFG
+          chmod 600 fdroid/config.yml
+          cd fdroid && fdroid update --create-metadata
+
+      - name: Repository fingerprint
+        id: fpr
+        run: |
+          FPR=$(keytool -exportcert -keystore fdroid/keystore.p12 -alias "$FD_ALIAS" \
+                -storepass "$FD_KS_PW" 2>/dev/null | sha256sum | cut -d' ' -f1 | tr 'a-f' 'A-F')
+          echo "fingerprint=$FPR" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble Pages site (without keystore and config)
+        env:
+          TAG: ${{ needs.android.outputs.tag }}
+        run: |
+          OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr 'A-Z' 'a-z')
+          REPO="${GITHUB_REPOSITORY#*/}"
+          URL="https://$OWNER.github.io/$REPO/repo?fingerprint=${{ steps.fpr.outputs.fingerprint }}"
+          rm -rf site && mkdir -p site
+          cp -r fdroid/repo site/repo
+          rm -f site/repo/keystore.p12 site/repo/config.yml
+          cat > site/index.html <<HTML
+          <!doctype html><html lang="de"><meta charset="utf-8">
+          <title>$APP_TITLE – F-Droid-Repo</title>
+          <body style="font-family:sans-serif;max-width:40em;margin:2em auto">
+          <h1>$APP_TITLE – Update-Repository</h1>
+          <p>Diese Seite ist eine F-Droid-Updatesite. Im F-Droid-Client unter
+          „Einstellungen → Paketquellen“ folgende URL hinzufügen:</p>
+          <p><code>$URL</code></p>
+          <p>Aktuelle Version: $TAG (Build $GITHUB_RUN_NUMBER)</p>
+          <p>APK direkt: siehe <a href="https://github.com/$GITHUB_REPOSITORY/releases">GitHub Releases</a>.</p>
+          </body></html>
+          HTML
+
+      - name: Publish on gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site
+          publish_branch: gh-pages
+
+      - name: Remove keystore from the runner
+        if: always()
+        run: rm -rf fdroid/keystore.p12 fdroid/config.yml
