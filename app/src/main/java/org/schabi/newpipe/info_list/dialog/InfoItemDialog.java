@@ -293,6 +293,18 @@ public final class InfoItemDialog {
         }
 
         /**
+         * Adds {@link StreamDialogDefaultEntry#ADD_TO_DOWNLOAD_LIST} if the stream is not a
+         * livestream (livestreams can't be downloaded).
+         * @return the current {@link Builder} instance
+         */
+        public Builder addDownloadListEntryIfNeeded() {
+            if (!StreamTypeUtil.isLiveStream(infoItem.getStreamType())) {
+                addEntry(StreamDialogDefaultEntry.ADD_TO_DOWNLOAD_LIST);
+            }
+            return this;
+        }
+
+        /**
          * Adds the {@link StreamDialogDefaultEntry#PLAY_WITH_KODI} entry if it is needed.
          * @return the current {@link Builder} instance
          */
@@ -321,8 +333,9 @@ public final class InfoItemDialog {
          * @return the current {@link Builder} instance
          */
         public Builder addDefaultEndEntries() {
+            addEntry(StreamDialogDefaultEntry.DOWNLOAD);
+            addDownloadListEntryIfNeeded();
             addAllEntries(
-                    StreamDialogDefaultEntry.DOWNLOAD,
                     StreamDialogDefaultEntry.APPEND_PLAYLIST,
                     StreamDialogDefaultEntry.SHARE,
                     StreamDialogDefaultEntry.OPEN_IN_BROWSER

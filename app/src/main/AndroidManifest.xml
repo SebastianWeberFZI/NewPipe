@@ -136,6 +136,11 @@
             android:label="@string/app_name"
             android:launchMode="singleTask" />
 
+        <activity
+            android:name=".download.list.DownloadListActivity"
+            android:exported="false"
+            android:label="@string/download_list_title" />
+
         <service android:name="us.shandian.giga.service.DownloadManagerService"
             android:foregroundServiceType="dataSync" />
 

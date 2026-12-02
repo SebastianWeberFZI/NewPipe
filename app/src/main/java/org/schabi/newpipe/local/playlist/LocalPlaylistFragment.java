@@ -46,6 +46,7 @@ import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.databinding.DialogEditTextBinding;
 import org.schabi.newpipe.databinding.LocalPlaylistHeaderBinding;
 import org.schabi.newpipe.databinding.PlaylistControlBinding;
+import org.schabi.newpipe.download.list.DownloadListHelper;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.UserAction;
 import org.schabi.newpipe.extractor.stream.StreamInfoItem;
@@ -380,10 +381,28 @@ public class LocalPlaylistFragment extends BaseLocalListFragment<List<PlaylistSt
             openRemoveWatchedConfirmationDialog();
         } else if (item.getItemId() == R.id.menu_item_remove_duplicates) {
             openRemoveDuplicatesDialog();
+        } else if (item.getItemId() == R.id.menu_item_add_to_download_list) {
+            addAllToDownloadList();
         } else {
             return super.onOptionsItemSelected(item);
         }
         return true;
+    }
+
+    /**
+     * Adds all streams of this local playlist to the download list.
+     */
+    private void addAllToDownloadList() {
+        if (itemListAdapter == null) {
+            return;
+        }
+        final List<StreamInfoItem> streams = new ArrayList<>();
+        for (final LocalItem localItem : itemListAdapter.getItemsList()) {
+            if (localItem instanceof PlaylistStreamEntry) {
+                streams.add(((PlaylistStreamEntry) localItem).toStreamInfoItem());
+            }
+        }
+        DownloadListHelper.addAllToDownloadList(getView(), requireContext(), streams);
     }
 
     /**

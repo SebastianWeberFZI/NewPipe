@@ -14,6 +14,7 @@ import androidx.annotation.StringRes;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.download.DownloadDialog;
+import org.schabi.newpipe.download.list.DownloadListHelper;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.UserAction;
@@ -132,6 +133,14 @@ public enum StreamDialogDefaultEntry {
                                     "downloadDialog");
                         }
                     })
+    ),
+
+    /**
+     * Adds the stream to the download list, so that it can be downloaded later together with
+     * other streams (see {@link org.schabi.newpipe.download.list.DownloadListActivity}).
+     */
+    ADD_TO_DOWNLOAD_LIST(R.string.add_to_download_list, (fragment, item) ->
+            DownloadListHelper.addToDownloadList(fragment, item)
     ),
 
     OPEN_IN_BROWSER(R.string.open_in_browser, (fragment, item) ->

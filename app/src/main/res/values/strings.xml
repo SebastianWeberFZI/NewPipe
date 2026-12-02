@@ -905,4 +905,42 @@
     <string name="api23_requirement_dialog_title">NewPipe is dropping support for Android 5</string>
     <string name="api23_requirement_dialog_message">Unfortunately NewPipe depends on a few libraries that dropped support for Android 5.0 and 5.1. The next NewPipe release will therefore only work on devices with Android 6 or higher, sadly. Read more in the blogpost.</string>
     <string name="api23_requirement_dialog_blogpost">Blogpost</string>
+    <!-- Download list -->
+    <string name="add_to_download_list">Add to download list</string>
+    <string name="download_list_title">Download list</string>
+    <string name="download_list_empty">The download list is empty.\n\nLong-press a video and choose \"Add to download list\", or add a whole playlist from its menu.</string>
+    <string name="download_list_download_all">Download all</string>
+    <string name="download_list_download_all_count">Download all (%d)</string>
+    <string name="download_list_clear">Clear list</string>
+    <string name="download_list_clear_confirm">Remove all entries from the download list?</string>
+    <string name="download_list_remove">Remove from download list</string>
+    <string name="download_list_added_one">Added to download list</string>
+    <string name="download_list_already_contained">Already in the download list</string>
+    <plurals name="download_list_added_many">
+        <item quantity="one">%d video added to the download list</item>
+        <item quantity="other">%d videos added to the download list</item>
+    </plurals>
+    <string name="download_list_show">Show</string>
+    <string name="download_list_add_playlist">Add all to download list</string>
+    <string name="download_list_loading_playlist">Loading all videos of the playlist…</string>
+    <string name="download_list_quality_default">Video – default resolution</string>
+    <string name="download_list_quality_video">Video – %s</string>
+    <string name="download_list_quality_audio">Audio only</string>
+    <plurals name="download_list_quality_title">
+        <item quantity="one">Download %d video</item>
+        <item quantity="other">Download %d videos</item>
+    </plurals>
+    <string name="download_list_progress">Starting downloads… %1$d/%2$d</string>
+    <plurals name="download_list_summary_started">
+        <item quantity="one">%d download started</item>
+        <item quantity="other">%d downloads started</item>
+    </plurals>
+    <plurals name="download_list_summary_exists">
+        <item quantity="one">%d skipped: the file already exists</item>
+        <item quantity="other">%d skipped: the files already exist</item>
+    </plurals>
+    <plurals name="download_list_summary_failed">
+        <item quantity="one">%d failed and stays in the list</item>
+        <item quantity="other">%d failed and stay in the list</item>
+    </plurals>
 </resources>

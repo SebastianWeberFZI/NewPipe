@@ -828,4 +828,42 @@
     <string name="channel_tab_podcasts">Podcasts</string>
     <string name="channel_tab_courses">Kurse</string>
     <string name="kao_dialog_warning">Google hat damit begonnen, eine neue Anforderung zur Entwicklerverifizierung für Android durchzusetzen, die die Installation von NewPipe in Brasilien, Indonesien, Singapur und Thailand erschwert; eine weltweite Einführung ist für 2027 geplant.\n\nSofern die Anforderungen nicht geändert werden, könnte es in naher Zukunft schwieriger oder gar unmöglich werden, NewPipe auf zertifizierten Android-Geräten zu installieren.</string>
+    <!-- Download-Liste -->
+    <string name="add_to_download_list">Zur Download-Liste hinzufügen</string>
+    <string name="download_list_title">Download-Liste</string>
+    <string name="download_list_empty">Die Download-Liste ist leer.\n\nDrücke lange auf ein Video und wähle „Zur Download-Liste hinzufügen“ oder füge über das Menü eine ganze Playlist hinzu.</string>
+    <string name="download_list_download_all">Alle herunterladen</string>
+    <string name="download_list_download_all_count">Alle herunterladen (%d)</string>
+    <string name="download_list_clear">Liste leeren</string>
+    <string name="download_list_clear_confirm">Alle Einträge aus der Download-Liste entfernen?</string>
+    <string name="download_list_remove">Aus der Download-Liste entfernen</string>
+    <string name="download_list_added_one">Zur Download-Liste hinzugefügt</string>
+    <string name="download_list_already_contained">Bereits in der Download-Liste</string>
+    <plurals name="download_list_added_many">
+        <item quantity="one">%d Video zur Download-Liste hinzugefügt</item>
+        <item quantity="other">%d Videos zur Download-Liste hinzugefügt</item>
+    </plurals>
+    <string name="download_list_show">Anzeigen</string>
+    <string name="download_list_add_playlist">Alle zur Download-Liste hinzufügen</string>
+    <string name="download_list_loading_playlist">Lade alle Videos der Playlist…</string>
+    <string name="download_list_quality_default">Video – Standardauflösung</string>
+    <string name="download_list_quality_video">Video – %s</string>
+    <string name="download_list_quality_audio">Nur Audio</string>
+    <plurals name="download_list_quality_title">
+        <item quantity="one">%d Video herunterladen</item>
+        <item quantity="other">%d Videos herunterladen</item>
+    </plurals>
+    <string name="download_list_progress">Starte Downloads… %1$d/%2$d</string>
+    <plurals name="download_list_summary_started">
+        <item quantity="one">%d Download gestartet</item>
+        <item quantity="other">%d Downloads gestartet</item>
+    </plurals>
+    <plurals name="download_list_summary_exists">
+        <item quantity="one">%d übersprungen: Datei existiert bereits</item>
+        <item quantity="other">%d übersprungen: Dateien existieren bereits</item>
+    </plurals>
+    <plurals name="download_list_summary_failed">
+        <item quantity="one">%d fehlgeschlagen, bleibt in der Liste</item>
+        <item quantity="other">%d fehlgeschlagen, bleiben in der Liste</item>
+    </plurals>
 </resources>

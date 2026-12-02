@@ -11,6 +11,12 @@
         tools:ignore="AlwaysShowAction" />
 
     <item
+        android:id="@+id/open_download_list"
+        android:icon="@drawable/ic_list"
+        android:title="@string/download_list_title"
+        app:showAsAction="ifRoom" />
+
+    <item
         android:id="@+id/start_downloads"
         android:icon="@drawable/ic_play_arrow"
         android:title="@string/start_downloads"

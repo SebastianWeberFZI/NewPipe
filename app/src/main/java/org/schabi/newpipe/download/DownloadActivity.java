@@ -13,6 +13,7 @@ import androidx.fragment.app.FragmentTransaction;
 
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.databinding.ActivityDownloaderBinding;
+import org.schabi.newpipe.download.list.DownloadListHelper;
 import org.schabi.newpipe.util.DeviceUtils;
 import org.schabi.newpipe.util.ThemeHelper;
 import org.schabi.newpipe.views.FocusOverlayView;
@@ -83,6 +84,10 @@ public class DownloadActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
+        if (item.getItemId() == R.id.open_download_list) {
+            DownloadListHelper.openDownloadList(this);
+            return true;
+        }
         switch (item.getItemId()) {
             case android.R.id.home:
                 onBackPressed();

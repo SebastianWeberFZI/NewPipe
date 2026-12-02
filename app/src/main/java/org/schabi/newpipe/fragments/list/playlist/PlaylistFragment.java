@@ -14,6 +14,7 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -30,6 +31,7 @@ import org.schabi.newpipe.database.playlist.model.PlaylistRemoteEntity;
 import org.schabi.newpipe.database.stream.model.StreamEntity;
 import org.schabi.newpipe.databinding.PlaylistControlBinding;
 import org.schabi.newpipe.databinding.PlaylistHeaderBinding;
+import org.schabi.newpipe.download.list.DownloadListHelper;
 import org.schabi.newpipe.error.ErrorInfo;
 import org.schabi.newpipe.error.ErrorUtil;
 import org.schabi.newpipe.error.UserAction;
@@ -240,6 +242,8 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
                     currentInfo == null ? List.of() : currentInfo.getThumbnails());
         } else if (itemId == R.id.menu_item_bookmark) {
             onBookmarkClicked();
+        } else if (itemId == R.id.menu_item_add_to_download_list) {
+            addAllToDownloadList();
         } else if (itemId == R.id.menu_item_append_playlist) {
             if (currentInfo != null) {
                 disposables.add(PlaylistDialog.createCorrespondingDialog(
@@ -258,6 +262,36 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
         return true;
     }
 
+
+    /**
+     * Adds all streams of the playlist to the download list: the already loaded ones and those
+     * of all pages which have not been loaded yet.
+     */
+    private void addAllToDownloadList() {
+        if (currentInfo == null || disposables == null) {
+            return;
+        }
+        final Context context = requireContext().getApplicationContext();
+        final List<StreamInfoItem> streams =
+                DownloadListHelper.filterStreams(infoListAdapter.getItemsList());
+
+        if (!hasMoreItems()) {
+            DownloadListHelper.addAllToDownloadList(getView(), context, streams);
+            return;
+        }
+
+        Toast.makeText(context, R.string.download_list_loading_playlist, Toast.LENGTH_SHORT)
+                .show();
+        disposables.add(DownloadListHelper.loadRemainingPlaylistItems(
+                        currentInfo.getServiceId(), currentInfo.getUrl(), currentNextPage)
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(remaining -> {
+                    final List<StreamInfoItem> all = new ArrayList<>(streams);
+                    all.addAll(remaining);
+                    DownloadListHelper.addAllToDownloadList(getView(), context, all);
+                }, throwable -> ErrorUtil.showUiErrorSnackbar(this,
+                        "Loading all playlist items for the download list", throwable)));
+    }
 
     /*//////////////////////////////////////////////////////////////////////////
     // Contract

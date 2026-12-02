@@ -22,4 +22,9 @@
         android:id="@+id/menu_item_remove_duplicates"
         android:title="@string/remove_duplicates"
         app:showAsAction="never" />
+
+    <item
+        android:id="@+id/menu_item_add_to_download_list"
+        android:title="@string/download_list_add_playlist"
+        app:showAsAction="never" />
 </menu>

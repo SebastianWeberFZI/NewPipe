@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/menu_item_open_downloads"
+        android:icon="@drawable/ic_file_download"
+        android:title="@string/downloads"
+        app:showAsAction="ifRoom" />
+
+    <item
+        android:id="@+id/menu_item_clear_download_list"
+        android:icon="@drawable/ic_delete"
+        android:title="@string/download_list_clear"
+        app:showAsAction="ifRoom" />
+</menu>
