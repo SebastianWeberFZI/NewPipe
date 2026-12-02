@@ -9,11 +9,13 @@
 # to the official NewPipe. Version code: NEWPIPE_VERSION_CODE * 10000 + run number, so every build
 # is newer than the one before and a new upstream version is always newer than all builds of the old one.
 #
-# Repository secrets (same keystore as the other apps):
-#  KEYSTORE_P12_BASE64  - PKCS12 keystore (Base64), signs the APK and the F-Droid index
-#  KEYSTORE_PASSWORD    - its password (store = key)
-# Optional repository variables:
-#  KEYSTORE_ALIAS       - key alias (default: release)
+# Keys as for the other apps (set by werkstatt/github/repos-anlegen.ps1 -Nur NewPipe):
+#  KEYSTORE_P12_BASE64 / KEYSTORE_PASSWORD, variable KEYSTORE_ALIAS (release)
+#      the account's app signing key, signs the APK
+#  FDROID_KEYSTORE_P12_BASE64 / FDROID_KEYSTORE_PASSWORD, variable FDROID_KEYSTORE_ALIAS (fdroid)
+#      this repository's own F-Droid index key, so that F-Droid does not take the update repositories
+#      of different apps for mirrors of each other (falls back to the app key if missing)
+# Optional repository variable:
 #  PACKAGE_SUFFIX       - application ID suffix (default: .fork)
 
 name: Fork release
@@ -111,6 +113,10 @@ jobs:
     name: Publish F-Droid update repository
     needs: android
     runs-on: self-hosted
+    env:
+      FD_KS_B64: ${{ secrets.FDROID_KEYSTORE_P12_BASE64 || secrets.KEYSTORE_P12_BASE64 }}
+      FD_KS_PW: ${{ secrets.FDROID_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+      FD_ALIAS: ${{ secrets.FDROID_KEYSTORE_P12_BASE64 && (vars.FDROID_KEYSTORE_ALIAS || 'fdroid') || (vars.KEYSTORE_ALIAS || 'release') }}
     steps:
       - name: Load APK
         uses: actions/download-artifact@v4
@@ -133,24 +139,20 @@ jobs:
           echo "$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)" >> "$GITHUB_PATH"
 
       - name: Create F-Droid repository
-        env:
-          KEYSTORE_P12_BASE64: ${{ secrets.KEYSTORE_P12_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ vars.KEYSTORE_ALIAS || 'release' }}
         run: |
           OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr 'A-Z' 'a-z')
           REPO="${GITHUB_REPOSITORY#*/}"
           rm -rf fdroid && mkdir -p fdroid/repo
           cp NewPipe-*.apk fdroid/repo/
-          echo "$KEYSTORE_P12_BASE64" | base64 -d > fdroid/keystore.p12
+          echo "$FD_KS_B64" | base64 -d > fdroid/keystore.p12
           cat > fdroid/config.yml <<CFG
           repo_url: https://$OWNER.github.io/$REPO/repo
           repo_name: $APP_TITLE – Update-Repo
           repo_description: Update-Repository des NewPipe-Forks von $GITHUB_REPOSITORY_OWNER.
-          repo_keyalias: $KEY_ALIAS
+          repo_keyalias: $FD_ALIAS
           keystore: keystore.p12
-          keystorepass: $KEYSTORE_PASSWORD
-          keypass: $KEYSTORE_PASSWORD
+          keystorepass: $FD_KS_PW
+          keypass: $FD_KS_PW
           archive_older: 0
           CFG
           chmod 600 fdroid/config.yml
@@ -158,12 +160,9 @@ jobs:
 
       - name: Repository fingerprint
         id: fpr
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ vars.KEYSTORE_ALIAS || 'release' }}
         run: |
-          FPR=$(keytool -exportcert -keystore fdroid/keystore.p12 -alias "$KEY_ALIAS" \
-                -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | sha256sum | cut -d' ' -f1 | tr 'a-f' 'A-F')
+          FPR=$(keytool -exportcert -keystore fdroid/keystore.p12 -alias "$FD_ALIAS" \
+                -storepass "$FD_KS_PW" 2>/dev/null | sha256sum | cut -d' ' -f1 | tr 'a-f' 'A-F')
           echo "fingerprint=$FPR" >> "$GITHUB_OUTPUT"
 
       - name: Assemble Pages site (without keystore and config)
