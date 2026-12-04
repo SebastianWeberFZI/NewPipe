@@ -69,10 +69,15 @@ public final class DownloadListBatchDownloader {
         private final boolean audioOnly;
         @Nullable
         private final String resolution;
+        @Nullable
+        private final String folderUri;
 
-        private Option(final boolean audioOnly, @Nullable final String resolution) {
+        private Option(final boolean audioOnly,
+                       @Nullable final String resolution,
+                       @Nullable final String folderUri) {
             this.audioOnly = audioOnly;
             this.resolution = resolution;
+            this.folderUri = folderUri;
         }
 
         /**
@@ -83,7 +88,7 @@ public final class DownloadListBatchDownloader {
          */
         @NonNull
         public static Option video(@Nullable final String resolution) {
-            return new Option(false, resolution);
+            return new Option(false, resolution, null);
         }
 
         /**
@@ -91,11 +96,26 @@ public final class DownloadListBatchDownloader {
          */
         @NonNull
         public static Option audio() {
-            return new Option(true, null);
+            return new Option(true, null, null);
+        }
+
+        /**
+         * @param folder the folder all files of the batch are saved in, instead of the default
+         *               download folders
+         * @return a copy of this option which saves the files in the given folder
+         */
+        @NonNull
+        public Option withFolder(@NonNull final Uri folder) {
+            return new Option(audioOnly, resolution, folder.toString());
         }
 
         public boolean isAudioOnly() {
             return audioOnly;
+        }
+
+        @Nullable
+        public String getResolution() {
+            return resolution;
         }
     }
 
@@ -266,26 +286,43 @@ public final class DownloadListBatchDownloader {
                         ? groupedAudioStreams.get(trackIndex)
                         : audioStreams;
 
-        final StoredDirectoryHelper videoStorage = getUsableStorage(context, false);
-        final StoredDirectoryHelper audioStorage = getUsableStorage(context, true);
-
         if (!option.isAudioOnly()) {
             final VideoStream videoStream = selectVideoStream(context, info, option,
                     trackStreams, groupedAudioStreams.size() > 1);
             if (videoStream != null) {
-                if (videoStorage == null) {
-                    throw new IOException("The video download folder is not set");
-                }
-                return prepareVideo(context, info, videoStream, trackStreams, videoStorage);
+                return prepareVideo(context, info, videoStream, trackStreams,
+                        getStorage(context, option, false));
             }
             // e.g. SoundCloud or Bandcamp: there is no video, so download the audio instead
         }
+        return prepareAudio(context, info, trackStreams, getStorage(context, option, true));
+    }
 
-        final StoredDirectoryHelper storage = audioStorage != null ? audioStorage : videoStorage;
-        if (storage == null) {
-            throw new IOException("The audio download folder is not set");
+    /**
+     * @param context any context
+     * @param option  the batch option, possibly with a folder chosen for this batch
+     * @param audio   whether an audio file is going to be saved
+     * @return the folder chosen for the batch, or else the default download folder (for audio,
+     * the video folder is used if no audio folder is set)
+     * @throws IOException if no usable folder is available
+     */
+    @NonNull
+    private static StoredDirectoryHelper getStorage(@NonNull final Context context,
+                                                    @NonNull final Option option,
+                                                    final boolean audio) throws IOException {
+        if (option.folderUri != null) {
+            return new StoredDirectoryHelper(context, Uri.parse(option.folderUri),
+                    audio ? DownloadManager.TAG_AUDIO : DownloadManager.TAG_VIDEO);
         }
-        return prepareAudio(context, info, trackStreams, storage);
+
+        StoredDirectoryHelper storage = getUsableStorage(context, audio);
+        if (storage == null && audio) {
+            storage = getUsableStorage(context, false);
+        }
+        if (storage == null) {
+            throw new IOException("The download folder is not set");
+        }
+        return storage;
     }
 
     @Nullable

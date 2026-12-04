@@ -1,14 +1,17 @@
 package org.schabi.newpipe.download.list;
 
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
@@ -28,6 +31,7 @@ import com.nononsenseapps.filepicker.Utils;
 import org.schabi.newpipe.R;
 import org.schabi.newpipe.databinding.ActivityDownloadListBinding;
 import org.schabi.newpipe.download.list.DownloadListBatchDownloader.Option;
+import org.schabi.newpipe.settings.NewPipeSettings;
 import org.schabi.newpipe.streams.io.NoFileManagerSafeGuard;
 import org.schabi.newpipe.streams.io.StoredDirectoryHelper;
 import org.schabi.newpipe.util.DeviceUtils;
@@ -42,6 +46,7 @@ import java.util.List;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
+import us.shandian.giga.service.DownloadManager;
 
 /**
  * Shows the download list: streams collected via the long-press menu or from playlists, which
@@ -51,6 +56,10 @@ public class DownloadListActivity extends AppCompatActivity
         implements DownloadListAdapter.Listener {
     private static final String TAG = "DownloadListActivity";
     private static final String PREF_LAST_QUALITY = "download_list_last_quality";
+    private static final String PREF_LAST_FOLDER = "download_list_last_folder";
+    private static final String STATE_PENDING_OPTION = "pending_option";
+    private static final String STATE_PENDING_AUDIO = "pending_option_audio";
+    private static final String STATE_PENDING_RESOLUTION = "pending_option_resolution";
     private static final int STORAGE_PERMISSION_REQUEST_CODE = 780;
 
     /**
@@ -91,6 +100,12 @@ public class DownloadListActivity extends AppCompatActivity
         }
 
         prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        if (savedInstanceState != null
+                && savedInstanceState.getBoolean(STATE_PENDING_OPTION, false)) {
+            pendingOption = savedInstanceState.getBoolean(STATE_PENDING_AUDIO, false)
+                    ? Option.audio()
+                    : Option.video(savedInstanceState.getString(STATE_PENDING_RESOLUTION));
+        }
         manager = DownloadListManager.getInstance(this);
         adapter = new DownloadListAdapter(this);
 
@@ -111,6 +126,16 @@ public class DownloadListActivity extends AppCompatActivity
 
         if (DeviceUtils.isTv(this)) {
             FocusOverlayView.setupFocusObserver(this);
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull final Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (pendingOption != null) {
+            outState.putBoolean(STATE_PENDING_OPTION, true);
+            outState.putBoolean(STATE_PENDING_AUDIO, pendingOption.isAudioOnly());
+            outState.putString(STATE_PENDING_RESOLUTION, pendingOption.getResolution());
         }
     }
 
@@ -320,22 +345,44 @@ public class DownloadListActivity extends AppCompatActivity
                         })
                 .setPositiveButton(R.string.download, (dialog, which) -> {
                     prefs.edit().putInt(PREF_LAST_QUALITY, checked[0]).apply();
-                    startBatchOrPickFolder(options.get(checked[0]));
+                    pickFolderAndStart(options.get(checked[0]));
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
-    private void startBatchOrPickFolder(@NonNull final Option option) {
-        if (DownloadListBatchDownloader.getUsableStorage(this, option.isAudioOnly()) != null) {
-            startBatch(option);
-            return;
-        }
-        // no (valid) default folder: let the user pick one, like the download dialog does
+    /**
+     * Asks for the folder the files of this batch should be saved in. The picker starts in the
+     * folder chosen last time (or in the default video folder), so that the same folder can be
+     * confirmed with a single tap. The default download folders in the settings are not changed.
+     *
+     * @param option what to download
+     */
+    private void pickFolderAndStart(@NonNull final Option option) {
         pendingOption = option;
-        Toast.makeText(this, R.string.no_dir_yet, Toast.LENGTH_LONG).show();
-        NoFileManagerSafeGuard.launchSafe(pickFolderLauncher,
-                StoredDirectoryHelper.getPicker(this), TAG, this);
+        NoFileManagerSafeGuard.launchSafe(pickFolderLauncher, buildFolderPicker(), TAG, this);
+    }
+
+    @NonNull
+    private Intent buildFolderPicker() {
+        final Intent intent = StoredDirectoryHelper.getPicker(this);
+        final String last = prefs.getString(PREF_LAST_FOLDER,
+                prefs.getString(getString(R.string.download_path_video_key), null));
+        if (last == null || last.isEmpty()) {
+            return intent;
+        }
+
+        final Uri lastUri = Uri.parse(last);
+        if (NewPipeSettings.useStorageAccessFramework(this)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    && ContentResolver.SCHEME_CONTENT.equals(lastUri.getScheme())) {
+                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, lastUri);
+            }
+        } else if (ContentResolver.SCHEME_FILE.equals(lastUri.getScheme())
+                && lastUri.getPath() != null) {
+            intent.putExtra(FilePickerActivityHelper.EXTRA_START_PATH, lastUri.getPath());
+        }
+        return intent;
     }
 
     private void onFolderPicked(@NonNull final ActivityResult result) {
@@ -352,12 +399,8 @@ public class DownloadListActivity extends AppCompatActivity
         } else {
             grantUriPermission(getPackageName(), uri, StoredDirectoryHelper.PERMISSION_FLAGS);
         }
-        prefs.edit().putString(getString(option.isAudioOnly()
-                ? R.string.download_path_audio_key
-                : R.string.download_path_video_key), uri.toString()).apply();
 
-        // this also takes the persistable permission of a SAF folder
-        if (DownloadListBatchDownloader.getUsableStorage(this, option.isAudioOnly()) == null) {
+        if (!isUsableFolder(uri, option)) {
             new AlertDialog.Builder(this)
                     .setTitle(R.string.general_error)
                     .setMessage(R.string.error_path_creation)
@@ -365,11 +408,27 @@ public class DownloadListActivity extends AppCompatActivity
                     .show();
             return;
         }
-        startBatch(option);
+        prefs.edit().putString(PREF_LAST_FOLDER, uri.toString()).apply();
+        runner.start(this, manager.getItems(), option.withFolder(uri));
     }
 
-    private void startBatch(@NonNull final Option option) {
-        runner.start(this, manager.getItems(), option);
+    /**
+     * Also takes the persistable permission of a SAF folder, so that the downloads can still
+     * write there after the app has been restarted.
+     *
+     * @param uri    the picked folder
+     * @param option what is going to be downloaded
+     * @return whether files can be created in the folder
+     */
+    private boolean isUsableFolder(@NonNull final Uri uri, @NonNull final Option option) {
+        try {
+            final StoredDirectoryHelper folder = new StoredDirectoryHelper(this, uri,
+                    option.isAudioOnly() ? DownloadManager.TAG_AUDIO : DownloadManager.TAG_VIDEO);
+            return !folder.isInvalidSafStorage();
+        } catch (final Exception e) {
+            Log.w(TAG, "The picked folder can't be used: " + uri, e);
+            return false;
+        }
     }
 
     private void onBatchStateChanged(@NonNull final DownloadListBatchRunner.State state) {
